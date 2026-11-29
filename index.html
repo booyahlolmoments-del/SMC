@@ -1,0 +1,1615 @@
+<!DOCTYPE html>
+<html lang="bn" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>BTC Strategy Lab • 30m Volatility Breakout (1:4 RR)</title>
+
+  <!-- Google Fonts: Hind Siliguri for crisp Bengali typography & JetBrains Mono for prices -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            navy: {
+              950: '#0b1120',
+              900: '#131c31',
+              800: '#1e293b',
+              700: '#334155',
+            },
+            gold: {
+              400: '#facc15',
+              500: '#eab308',
+              600: '#ca8a04',
+            },
+          },
+          fontFamily: {
+            sans: ['"Hind Siliguri"', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    /* Minimal utility styles for smooth animations, scrollbars, and touch feel */
+    * {
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      background-color: #0b1120;
+      color: #f1f5f9;
+      font-family: 'Hind Siliguri', system-ui, -apple-system, sans-serif;
+      overflow-x: hidden;
+    }
+    .font-num {
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.45); }
+      50% { box-shadow: 0 0 18px 2px rgba(34, 197, 94, 0.35); }
+    }
+    .glow-live {
+      animation: pulseGlow 2s infinite;
+    }
+    @keyframes spinFast {
+      to { transform: rotate(360deg); }
+    }
+    .animate-spin-fast {
+      animation: spinFast 0.7s linear infinite;
+    }
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0b1120;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1e293b;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-[#0b1120] text-slate-100 antialiased pb-12">
+
+  <!-- Toast Notification Container (Replaces alert) -->
+  <div id="toast-container" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-sm pointer-events-none flex flex-col gap-2"></div>
+
+  <!-- Confirmation Modal for Clearing Journal (Replaces confirm) -->
+  <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="w-full max-w-sm rounded-2xl bg-[#131c31] border border-[#1e293b] p-5 shadow-2xl">
+      <h3 class="text-lg font-bold text-slate-100 mb-2">জার্নাল মুছে ফেলবেন?</h3>
+      <p class="text-sm text-slate-400 mb-5">আপনার সেভ করা সমস্ত ট্রেড এবং আজকের SL রেকর্ড স্থায়ীভাবে মুছে যাবে। আপনি কি নিশ্চিত?</p>
+      <div class="flex gap-3">
+        <button id="modal-cancel-btn" type="button" class="flex-1 py-2.5 px-4 rounded-xl bg-[#1e293b] hover:bg-slate-700 text-slate-200 font-semibold text-sm transition">
+          বাতিল করুন
+        </button>
+        <button id="modal-confirm-btn" type="button" class="flex-1 py-2.5 px-4 rounded-xl bg-[#ef4444] hover:bg-red-600 text-white font-semibold text-sm transition">
+          হ্যাঁ, মুছুন
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Mobile-First Container -->
+  <div class="w-full max-w-xl mx-auto px-3.5 sm:px-5 pt-4 space-y-4">
+
+    <!-- ===================== TOP HEADER ===================== -->
+    <header class="rounded-2xl bg-[#131c31] border border-[#1e293b] p-4 shadow-lg">
+      <div class="flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span class="inline-flex h-2.5 w-2.5 rounded-full bg-[#22c55e] shrink-0" id="connection-dot"></span>
+            <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-white truncate">BTC Strategy Lab</h1>
+          </div>
+          <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#0b1120] border border-[#1e293b] text-slate-300 font-num">
+              30m • BTCUSDT • 1:4 RR
+            </span>
+          </div>
+        </div>
+
+        <!-- Live BTC Price Ticker -->
+        <div class="text-right shrink-0">
+          <div class="text-[11px] uppercase tracking-wider text-slate-400">লাইভ বিটকয়েন</div>
+          <div id="live-price" class="text-xl sm:text-2xl font-bold font-num text-white transition-colors duration-300">
+            $--,---.--
+          </div>
+          <div id="live-change" class="text-xs font-num text-slate-400">লোড হচ্ছে...</div>
+        </div>
+      </div>
+    </header>
+
+    <!-- ===================== DAILY 2-SL DISCIPLINE ALERT (DYNAMIC) ===================== -->
+    <div id="discipline-alert" class="hidden rounded-2xl bg-red-950/80 border border-[#ef4444] p-3.5 text-center shadow-lg">
+      <p class="text-sm sm:text-base font-bold text-red-200">
+        ⚠️ আজকের ২টি SL পূর্ণ হয়েছে — ফান্ডেড নিয়মে আজ ট্রেড বন্ধ রাখুন!
+      </p>
+    </div>
+
+    <!-- ===================== PRIMARY CTA & SESSION CONTROL ===================== -->
+    <section class="space-y-3">
+      <!-- Prominent Gold Scan CTA Button -->
+      <button id="scan-btn" type="button"
+        class="w-full py-3.5 px-5 rounded-2xl bg-[#eab308] hover:bg-[#facc15] active:scale-[0.99] text-[#0b1120] font-bold text-lg shadow-lg shadow-yellow-500/15 transition flex items-center justify-center gap-2.5 cursor-pointer">
+        <span id="scan-icon" class="text-xl">🔍</span>
+        <span id="scan-text">ট্রেড খুঁজুন</span>
+      </button>
+
+      <!-- Session Mode Toggle & Live IST Clock Card -->
+      <div class="rounded-2xl bg-[#131c31] border border-[#1e293b] p-3.5 space-y-3">
+        <!-- IST Time & Active Session Status -->
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-1.5 text-slate-300">
+            <span>🕒 IST সময়:</span>
+            <span id="ist-clock" class="font-num font-semibold text-white">--:--:--</span>
+          </div>
+          <span id="active-session-badge" class="inline-flex items-center px-2.5 py-1 rounded-full font-semibold text-xs bg-[#0b1120] border border-[#1e293b] text-slate-300">
+            সেশন যাচাই হচ্ছে...
+          </span>
+        </div>
+
+        <!-- Two-State Session Filter Switch -->
+        <div class="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#0b1120] border border-[#1e293b]">
+          <button id="btn-session-all" type="button"
+            class="py-2 px-2 rounded-lg text-xs sm:text-sm font-semibold transition text-center leading-snug">
+            অল সেশন<br class="sm:hidden" /> <span class="text-[11px] opacity-90">(২৪/৭ - এশিয়া সহ)</span>
+          </button>
+          <button id="btn-session-prime" type="button"
+            class="py-2 px-2 rounded-lg text-xs sm:text-sm font-semibold transition text-center leading-snug">
+            শুধুমাত্র আদর্শ সেশন<br class="sm:hidden" /> <span class="text-[11px] opacity-90">(সন্ধ্যা ৬টা–১২টা IST)</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== LIVE MARKET TELEMETRY STRIP ===================== -->
+    <section class="grid grid-cols-3 gap-2.5">
+      <div class="rounded-2xl bg-[#131c31] border border-[#1e293b] p-3 text-center">
+        <div class="text-[11px] text-slate-400">৫০ EMA বায়াস</div>
+        <div id="tel-ema-bias" class="mt-0.5 text-sm font-bold text-slate-200">--</div>
+        <div id="tel-ema-val" class="text-[11px] font-num text-[#3b82f6] mt-0.5">--</div>
+      </div>
+      <div class="rounded-2xl bg-[#131c31] border border-[#1e293b] p-3 text-center">
+        <div class="text-[11px] text-slate-400">সর্বশেষ বডি / ১.৩×ATR</div>
+        <div id="tel-body-ratio" class="mt-0.5 text-sm font-bold font-num text-slate-200">--</div>
+        <div id="tel-atr-val" class="text-[11px] font-num text-slate-400 mt-0.5">ATR: --</div>
+      </div>
+      <div class="rounded-2xl bg-[#131c31] border border-[#1e293b] p-3 text-center">
+        <div class="text-[11px] text-slate-400">আজকের SL</div>
+        <div id="tel-daily-sl" class="mt-0.5 text-sm font-bold font-num text-slate-200">0 / 2</div>
+        <div id="tel-sl-status" class="text-[11px] text-[#22c55e] mt-0.5">নিরাপদ</div>
+      </div>
+    </section>
+
+    <!-- ===================== SETUP DETAILS CARD ===================== -->
+    <section id="setup-card" class="rounded-2xl bg-[#131c31] border border-[#1e293b] p-4 shadow-xl space-y-4">
+      <!-- Signal Status Banner (Live Active vs Latest Valid) -->
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span id="signal-status-badge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#0b1120] border border-[#1e293b] text-slate-300">
+          ডেটা বিশ্লেষণ হচ্ছে...
+        </span>
+        <span id="setup-time-badge" class="text-xs font-num text-slate-400">--</span>
+      </div>
+
+      <!-- Empty / No Setup State (shown only if strict filter yields 0 setups in 100 candles) -->
+      <div id="no-setup-box" class="hidden rounded-xl bg-[#0b1120] border border-[#1e293b] p-5 text-center space-y-3">
+        <div class="text-3xl">⏳</div>
+        <p class="text-sm font-semibold text-slate-200">এই ফিল্টারে গত ১০০ ক্যান্ডেলে কোনো বৈধ ব্রেকআউট পাওয়া যায়নি।</p>
+        <p class="text-xs text-slate-400">এশিয়ান ও অফ-সেশনসহ সব সেটআপ দেখতে "অল সেশন" চালু করুন।</p>
+        <button id="switch-to-all-btn" type="button" class="px-4 py-2 rounded-xl bg-[#eab308] text-[#0b1120] font-bold text-xs">
+          অল সেশন চালু করুন
+        </button>
+      </div>
+
+      <!-- Active Setup Content -->
+      <div id="setup-content" class="space-y-4">
+        <!-- Direction & Session Tag Row -->
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5">
+            <span id="setup-direction-badge" class="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl text-base font-bold bg-emerald-500/15 text-[#22c55e] border border-[#22c55e]/40">
+              ▲ LONG
+            </span>
+            <div>
+              <div id="setup-session-tag" class="text-xs font-semibold text-slate-300">--</div>
+              <div id="setup-candle-ago" class="text-[11px] text-slate-400">--</div>
+            </div>
+          </div>
+          <div class="text-right">
+            <span class="inline-block px-2.5 py-1 rounded-lg bg-[#0b1120] border border-[#1e293b] text-xs font-bold font-num text-[#eab308]">
+              1:4 RR
+            </span>
+          </div>
+        </div>
+
+        <!-- 4 Core Metric Boxes -->
+        <div class="grid grid-cols-2 gap-2.5">
+          <div class="rounded-xl bg-[#0b1120] border border-[#1e293b] p-3">
+            <div class="text-xs text-slate-400">এন্ট্রি (Entry)</div>
+            <div id="metric-entry" class="mt-1 text-base sm:text-lg font-bold font-num text-white">--</div>
+          </div>
+          <div class="rounded-xl bg-[#0b1120] border border-[#ef4444]/30 p-3">
+            <div class="text-xs text-red-400">স্টপ লস (SL)</div>
+            <div id="metric-sl" class="mt-1 text-base sm:text-lg font-bold font-num text-[#ef4444]">--</div>
+          </div>
+          <div class="rounded-xl bg-[#0b1120] border border-[#22c55e]/30 p-3">
+            <div class="text-xs text-emerald-400">টেক প্রফিট 1:4 (TP)</div>
+            <div id="metric-tp" class="mt-1 text-base sm:text-lg font-bold font-num text-[#22c55e]">--</div>
+          </div>
+          <div class="rounded-xl bg-[#0b1120] border border-[#1e293b] p-3">
+            <div class="text-xs text-slate-400">ঝুঁকির দূরত্ব (SL Dist)</div>
+            <div id="metric-dist" class="mt-1 text-base sm:text-lg font-bold font-num text-slate-100">--</div>
+            <div id="metric-dist-pct" class="text-[11px] font-num text-slate-400">--%</div>
+          </div>
+        </div>
+
+        <!-- Linked Position Size Output Box -->
+        <div class="rounded-xl bg-gradient-to-br from-[#0f172a] to-[#131c31] border border-[#eab308]/35 p-3.5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-[#eab308]">📐 পজিশন সাইজ (অটো ক্যালকুলেটেড)</span>
+            <span id="pos-cap-summary" class="text-[11px] font-num text-slate-400">$5,000 • 0.5%</span>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div class="rounded-lg bg-[#0b1120]/90 p-2.5 border border-[#1e293b]">
+              <div class="text-[11px] text-slate-400">বিটকয়েন লট সাইজ</div>
+              <div id="pos-btc-size" class="text-sm sm:text-base font-bold font-num text-[#eab308] mt-0.5">-- BTC</div>
+            </div>
+            <div class="rounded-lg bg-[#0b1120]/90 p-2.5 border border-[#1e293b]">
+              <div class="text-[11px] text-slate-400">ঝুঁকি (USD)</div>
+              <div id="pos-risk-usd" class="text-sm sm:text-base font-bold font-num text-[#ef4444] mt-0.5">$--</div>
+            </div>
+            <div class="rounded-lg bg-[#0b1120]/90 p-2.5 border border-[#1e293b]">
+              <div class="text-[11px] text-slate-400">প্রফিট 1:4 (USD)</div>
+              <div id="pos-tp-usd" class="text-sm sm:text-base font-bold font-num text-[#22c55e] mt-0.5">$--</div>
+            </div>
+            <div class="rounded-lg bg-[#0b1120]/90 p-2.5 border border-[#1e293b]">
+              <div class="text-[11px] text-slate-400">পজিশন ভ্যালু</div>
+              <div id="pos-notional" class="text-sm sm:text-base font-bold font-num text-slate-200 mt-0.5">$--</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Strategy Condition Checklist -->
+        <div class="rounded-xl bg-[#0b1120] border border-[#1e293b] p-3 space-y-2">
+          <div class="text-xs font-bold text-slate-300 mb-1">স্ট্র্যাটেজি শর্ত যাচাই (Checklist)</div>
+          <div id="checklist-items" class="space-y-1.5 text-xs">
+            <!-- Dynamically populated -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== INTERACTIVE HTML5 CANVAS CHART ===================== -->
+    <section class="rounded-2xl bg-[#131c31] border border-[#1e293b] p-3.5 shadow-xl space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm font-bold text-white">📊 ৩০ মিনিট লাইভ চার্ট (BTCUSDT)</h2>
+          <p class="text-[11px] text-slate-400">শেষ ৫৫ ক্যান্ডেল • নীল লাইন: ৫০ EMA</p>
+        </div>
+        <div class="flex items-center gap-2 text-[11px]">
+          <span class="inline-flex items-center gap-1 text-[#22c55e]"><span class="w-2.5 h-0.5 bg-[#22c55e] inline-block"></span>TP</span>
+          <span class="inline-flex items-center gap-1 text-sky-300"><span class="w-2.5 h-0.5 bg-sky-300 inline-block"></span>Entry</span>
+          <span class="inline-flex items-center gap-1 text-[#ef4444]"><span class="w-2.5 h-0.5 bg-[#ef4444] inline-block"></span>SL</span>
+          <span class="inline-flex items-center gap-1 text-[#3b82f6]"><span class="w-2.5 h-0.5 bg-[#3b82f6] inline-block"></span>EMA50</span>
+        </div>
+      </div>
+
+      <!-- Canvas Wrapper -->
+      <div id="chart-container" class="relative w-full h-[300px] sm:h-[340px] rounded-xl bg-[#0b1120] border border-[#1e293b] overflow-hidden touch-none">
+        <canvas id="btc-chart" class="block w-full h-full"></canvas>
+        <!-- Crosshair OHLC Floating Tooltip -->
+        <div id="chart-tooltip" class="hidden absolute top-2 left-2 pointer-events-none rounded-lg bg-[#131c31]/95 border border-[#1e293b] px-2.5 py-1.5 text-[11px] font-num text-slate-200 shadow-lg backdrop-blur-sm"></div>
+      </div>
+
+      <!-- Save to Journal Button -->
+      <button id="save-journal-btn" type="button"
+        class="w-full py-3 px-4 rounded-xl bg-[#1e293b] hover:bg-slate-700 active:scale-[0.99] border border-slate-600/50 text-white font-bold text-sm transition flex items-center justify-center gap-2 cursor-pointer">
+        <span>📒</span>
+        <span>এই ট্রেড জার্নালে রাখুন</span>
+      </button>
+    </section>
+
+    <!-- ===================== RISK & POSITION SIZE CALCULATOR (SETTINGS) ===================== -->
+    <section class="rounded-2xl bg-[#131c31] border border-[#1e293b] p-4 shadow-xl space-y-3.5">
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="text-base font-bold text-white">⚙️ রিস্ক ও লট সাইজ ক্যালকুলেটর</h2>
+        <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#22c55e]/15 text-[#22c55e] border border-[#22c55e]/30">
+          রিস্ক-রিওয়ার্ড: 1:4 (ফিক্সড)
+        </span>
+      </div>
+
+      <!-- Capital & Risk % Inputs -->
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label for="input-capital" class="block text-xs font-semibold text-slate-300 mb-1.5">
+            অ্যাকাউন্ট ক্যাপিটাল (USD)
+          </label>
+          <input id="input-capital" type="number" min="10" step="100" value="5000"
+            class="w-full rounded-xl bg-[#0b1120] border border-[#1e293b] focus:border-[#eab308] focus:outline-none px-3.5 py-2.5 text-base font-bold font-num text-white" />
+        </div>
+        <div>
+          <label for="input-risk-pct" class="block text-xs font-semibold text-slate-300 mb-1.5">
+            ঝুঁকি প্রতি ট্রেডে (%)
+          </label>
+          <input id="input-risk-pct" type="number" min="0.05" max="10" step="0.05" value="0.5"
+            class="w-full rounded-xl bg-[#0b1120] border border-[#1e293b] focus:border-[#eab308] focus:outline-none px-3.5 py-2.5 text-base font-bold font-num text-white" />
+        </div>
+      </div>
+
+      <!-- Optional Manual SL Distance Override Toggle -->
+      <div class="rounded-xl bg-[#0b1120] border border-[#1e293b] p-3 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <label for="toggle-manual-sl" class="text-xs font-semibold text-slate-300 cursor-pointer select-none">
+            কাস্টম SL দূরত্ব টেস্ট করুন (ম্যানুয়াল $)
+          </label>
+          <input id="toggle-manual-sl" type="checkbox" class="h-4 w-4 accent-[#eab308] rounded cursor-pointer" />
+        </div>
+        <div id="manual-sl-wrap" class="hidden">
+          <input id="input-manual-sl" type="number" min="1" step="10" placeholder="যেমন: 400 (ডলার দূরত্ব)" value="400"
+            class="w-full rounded-lg bg-[#131c31] border border-[#1e293b] focus:border-[#eab308] focus:outline-none px-3 py-2 text-sm font-bold font-num text-white" />
+        </div>
+
+        <!-- Instant Calculator Summary Output -->
+        <div class="grid grid-cols-3 gap-2 pt-1 text-center">
+          <div class="rounded-lg bg-[#131c31] p-2 border border-[#1e293b]">
+            <div class="text-[11px] text-slate-400">ঝুঁকি (USD)</div>
+            <div id="calc-risk-usd" class="text-sm font-bold font-num text-[#ef4444]">$25.00</div>
+          </div>
+          <div class="rounded-lg bg-[#131c31] p-2 border border-[#1e293b]">
+            <div class="text-[11px] text-slate-400">১:৪ প্রফিট টার্গেট</div>
+            <div id="calc-tp-usd" class="text-sm font-bold font-num text-[#22c55e]">$100.00</div>
+          </div>
+          <div class="rounded-lg bg-[#131c31] p-2 border border-[#1e293b]">
+            <div class="text-[11px] text-slate-400">বিটকয়েন লট সাইজ</div>
+            <div id="calc-btc-lot" class="text-sm font-bold font-num text-[#eab308]">-- BTC</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== PERSONAL TRADE JOURNAL ===================== -->
+    <section class="rounded-2xl bg-[#131c31] border border-[#1e293b] p-4 shadow-xl space-y-3.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-base font-bold text-white">📓 পার্সোনাল ট্রেড জার্নাল</h2>
+          <p class="text-[11px] text-slate-400">আপনার ফান্ডেড অ্যাকাউন্টের দৈনিক ২-SL ডিসিপ্লিন ট্র্যাকার</p>
+        </div>
+        <span id="journal-daily-sl-pill" class="px-3 py-1 rounded-full text-xs font-bold font-num bg-[#0b1120] border border-[#1e293b] text-slate-200">
+          আজকের SL: 0 / 2
+        </span>
+      </div>
+
+      <!-- Journal Summary Strip -->
+      <div class="grid grid-cols-4 gap-2 text-center">
+        <div class="rounded-xl bg-[#0b1120] border border-[#1e293b] p-2.5">
+          <div class="text-[11px] text-slate-400">মোট ট্রেড</div>
+          <div id="j-total" class="text-base font-bold font-num text-white">0</div>
+        </div>
+        <div class="rounded-xl bg-[#0b1120] border border-[#1e293b] p-2.5">
+          <div class="text-[11px] text-slate-400">জয়</div>
+          <div id="j-wins" class="text-base font-bold font-num text-[#22c55e]">0</div>
+        </div>
+        <div class="rounded-xl bg-[#0b1120] border border-[#1e293b] p-2.5">
+          <div class="text-[11px] text-slate-400">লস</div>
+          <div id="j-losses" class="text-base font-bold font-num text-[#ef4444]">0</div>
+        </div>
+        <div class="rounded-xl bg-[#0b1120] border border-[#1e293b] p-2.5">
+          <div class="text-[11px] text-slate-400">নেট R</div>
+          <div id="j-net-r" class="text-base font-bold font-num text-[#eab308]">0.0R</div>
+        </div>
+      </div>
+
+      <!-- Journal Trade List -->
+      <div id="journal-list" class="space-y-2.5 max-h-[420px] overflow-y-auto pr-0.5">
+        <!-- Populated dynamically -->
+      </div>
+
+      <!-- Clear Journal Button -->
+      <button id="clear-journal-btn" type="button"
+        class="w-full py-2.5 px-4 rounded-xl bg-[#0b1120] hover:bg-red-950/60 border border-[#1e293b] hover:border-[#ef4444]/50 text-slate-400 hover:text-red-300 font-semibold text-xs transition cursor-pointer">
+        🗑️ জার্নাল মুছুন
+      </button>
+    </section>
+
+    <!-- Footer Disclaimer -->
+    <footer class="text-center text-[11px] text-slate-500 pt-1 pb-4 leading-relaxed">
+      BTC Strategy Lab • ৫০ EMA + ১.৩× ATR(14) ভলাটিলিটি ব্রেকআউট (৩০ মিনিট • ফিক্সড ১:৪ RR)<br />
+      লাইভ ডেটা সোর্স: Binance Public API (১০০% ফ্রি)। ম্যানুয়াল ট্রেডিং ও ডিসিপ্লিন সহায়ক টুল।
+    </footer>
+
+  </div>
+
+  <!-- ===================== APPLICATION JAVASCRIPT ENGINE ===================== -->
+  <script>
+    (() => {
+      'use strict';
+
+      /* ---------------------------------------------------------
+         1. CONSTANTS & STORAGE KEYS
+      --------------------------------------------------------- */
+      const API_PRIMARY = 'https://data-api.binance.vision/api/v3/klines?symbol=BTCUSDT&interval=30m&limit=150';
+      const API_FALLBACK = 'https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=30m&limit=150';
+
+      const STORAGE_SETTINGS = 'btc_strat_lab_settings_v2';
+      const STORAGE_JOURNAL = 'btc_strat_lab_journal_v2';
+
+      const EMA_PERIOD = 50;
+      const ATR_PERIOD = 14;
+      const ATR_MULT = 1.3;
+      const FIXED_RR = 4;
+
+      /* ---------------------------------------------------------
+         2. APPLICATION STATE
+      --------------------------------------------------------- */
+      const state = {
+        candles: [],           // Full array of 150 candles (last one is currently forming)
+        closedCandles: [],     // First 149 closed 30m candles
+        ema50: [],             // 50-period EMA aligned with candles
+        atr14: [],             // 14-period ATR aligned with candles
+        activeSetup: null,     // Currently displayed breakout setup object
+        isLiveSignal: false,   // True if latest closed candle triggered the breakout
+        lastPrice: null,
+        open24hApprox: null,
+        settings: {
+          capital: 5000,
+          riskPct: 0.5,
+          sessionMode: 'ALL',  // 'ALL' (default ON) or 'PRIME' (18:00-23:59 IST)
+          manualSlEnabled: false,
+          manualSlDist: 400,
+        },
+        journal: [],
+        chartViewport: {
+          candles: [],
+          ema: [],
+          startIdx: 0,
+          minPrice: 0,
+          maxPrice: 0,
+          padLeft: 10,
+          padRight: 68,
+          padTop: 22,
+          padBottom: 24,
+          hoverIdx: -1,
+        },
+      };
+
+      /* ---------------------------------------------------------
+         3. DOM ELEMENT REFERENCES
+      --------------------------------------------------------- */
+      const el = {
+        connectionDot: document.getElementById('connection-dot'),
+        livePrice: document.getElementById('live-price'),
+        liveChange: document.getElementById('live-change'),
+        disciplineAlert: document.getElementById('discipline-alert'),
+        scanBtn: document.getElementById('scan-btn'),
+        scanIcon: document.getElementById('scan-icon'),
+        scanText: document.getElementById('scan-text'),
+        istClock: document.getElementById('ist-clock'),
+        activeSessionBadge: document.getElementById('active-session-badge'),
+        btnSessionAll: document.getElementById('btn-session-all'),
+        btnSessionPrime: document.getElementById('btn-session-prime'),
+        telEmaBias: document.getElementById('tel-ema-bias'),
+        telEmaVal: document.getElementById('tel-ema-val'),
+        telBodyRatio: document.getElementById('tel-body-ratio'),
+        telAtrVal: document.getElementById('tel-atr-val'),
+        telDailySl: document.getElementById('tel-daily-sl'),
+        telSlStatus: document.getElementById('tel-sl-status'),
+        signalStatusBadge: document.getElementById('signal-status-badge'),
+        setupTimeBadge: document.getElementById('setup-time-badge'),
+        noSetupBox: document.getElementById('no-setup-box'),
+        switchToAllBtn: document.getElementById('switch-to-all-btn'),
+        setupContent: document.getElementById('setup-content'),
+        setupDirectionBadge: document.getElementById('setup-direction-badge'),
+        setupSessionTag: document.getElementById('setup-session-tag'),
+        setupCandleAgo: document.getElementById('setup-candle-ago'),
+        metricEntry: document.getElementById('metric-entry'),
+        metricSl: document.getElementById('metric-sl'),
+        metricTp: document.getElementById('metric-tp'),
+        metricDist: document.getElementById('metric-dist'),
+        metricDistPct: document.getElementById('metric-dist-pct'),
+        posCapSummary: document.getElementById('pos-cap-summary'),
+        posBtcSize: document.getElementById('pos-btc-size'),
+        posRiskUsd: document.getElementById('pos-risk-usd'),
+        posTpUsd: document.getElementById('pos-tp-usd'),
+        posNotional: document.getElementById('pos-notional'),
+        checklistItems: document.getElementById('checklist-items'),
+        chartContainer: document.getElementById('chart-container'),
+        canvas: document.getElementById('btc-chart'),
+        chartTooltip: document.getElementById('chart-tooltip'),
+        saveJournalBtn: document.getElementById('save-journal-btn'),
+        inputCapital: document.getElementById('input-capital'),
+        inputRiskPct: document.getElementById('input-risk-pct'),
+        toggleManualSl: document.getElementById('toggle-manual-sl'),
+        manualSlWrap: document.getElementById('manual-sl-wrap'),
+        inputManualSl: document.getElementById('input-manual-sl'),
+        calcRiskUsd: document.getElementById('calc-risk-usd'),
+        calcTpUsd: document.getElementById('calc-tp-usd'),
+        calcBtcLot: document.getElementById('calc-btc-lot'),
+        journalDailySlPill: document.getElementById('journal-daily-sl-pill'),
+        jTotal: document.getElementById('j-total'),
+        jWins: document.getElementById('j-wins'),
+        jLosses: document.getElementById('j-losses'),
+        jNetR: document.getElementById('j-net-r'),
+        journalList: document.getElementById('journal-list'),
+        clearJournalBtn: document.getElementById('clear-journal-btn'),
+        confirmModal: document.getElementById('confirm-modal'),
+        modalCancelBtn: document.getElementById('modal-cancel-btn'),
+        modalConfirmBtn: document.getElementById('modal-confirm-btn'),
+        toastContainer: document.getElementById('toast-container'),
+      };
+
+      /* ---------------------------------------------------------
+         4. HELPER UTILITIES (IST TIME, FORMATTING, TOAST)
+      --------------------------------------------------------- */
+
+      /** Returns an object with IST date/time components for any UTC epoch ms */
+      function getISTParts(ms) {
+        // IST is strictly UTC + 5 hours 30 minutes (no DST)
+        const istDate = new Date(ms + 5.5 * 3600 * 1000);
+        const year = istDate.getUTCFullYear();
+        const month = String(istDate.getUTCMonth() + 1).padStart(2, '0');
+        const day = String(istDate.getUTCDate()).padStart(2, '0');
+        const hour = istDate.getUTCHours();
+        const minute = String(istDate.getUTCMinutes()).padStart(2, '0');
+        const second = String(istDate.getUTCSeconds()).padStart(2, '0');
+        const dateKey = `${year}-${month}-${day}`;
+        const ampm = hour >= 12 ? 'PM' : 'AM';
+        const hour12 = hour % 12 === 0 ? 12 : hour % 12;
+        const time12 = `${String(hour12).padStart(2, '0')}:${minute} ${ampm}`;
+        const time12Sec = `${String(hour12).padStart(2, '0')}:${minute}:${second} ${ampm}`;
+        const isPrime = hour >= 18 && hour < 24; // 6:00 PM to 11:59 PM IST
+        return { year, month, day, hour, minute, second, dateKey, time12, time12Sec, isPrime };
+      }
+
+      function fmtPrice(num) {
+        if (num === null || num === undefined || isNaN(num)) return '--';
+        return '$' + Number(num).toLocaleString('en-US', {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        });
+      }
+
+      function fmtShortPrice(num) {
+        if (num === null || num === undefined || isNaN(num)) return '--';
+        return Number(num).toLocaleString('en-US', {
+          minimumFractionDigits: 0,
+          maximumFractionDigits: 1,
+        });
+      }
+
+      function fmtUSD(num) {
+        if (num === null || num === undefined || isNaN(num)) return '$--';
+        return '$' + Number(num).toLocaleString('en-US', {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        });
+      }
+
+      function showToast(message, type = 'info') {
+        const div = document.createElement('div');
+        const bg =
+          type === 'success'
+            ? 'bg-emerald-950/95 border-[#22c55e] text-emerald-100'
+            : type === 'error'
+            ? 'bg-red-950/95 border-[#ef4444] text-red-100'
+            : 'bg-[#131c31]/95 border-[#eab308] text-slate-100';
+        div.className = `pointer-events-auto rounded-xl border px-4 py-2.5 text-xs sm:text-sm font-semibold shadow-2xl text-center transition-all duration-300 ${bg}`;
+        div.textContent = message;
+        el.toastContainer.appendChild(div);
+        setTimeout(() => {
+          div.style.opacity = '0';
+          div.style.transform = 'translateY(8px)';
+          setTimeout(() => div.remove(), 300);
+        }, 2800);
+      }
+
+      /* ---------------------------------------------------------
+         5. STORAGE PERSISTENCE
+      --------------------------------------------------------- */
+      function loadStorage() {
+        try {
+          const savedSettings = localStorage.getItem(STORAGE_SETTINGS);
+          if (savedSettings) {
+            const parsed = JSON.parse(savedSettings);
+            state.settings = { ...state.settings, ...parsed };
+          }
+        } catch (err) {
+          console.warn('Settings load failed:', err);
+        }
+
+        try {
+          const savedJournal = localStorage.getItem(STORAGE_JOURNAL);
+          if (savedJournal) {
+            const parsed = JSON.parse(savedJournal);
+            if (Array.isArray(parsed)) state.journal = parsed;
+          }
+        } catch (err) {
+          console.warn('Journal load failed:', err);
+        }
+
+        // Sync inputs with loaded settings
+        el.inputCapital.value = state.settings.capital;
+        el.inputRiskPct.value = state.settings.riskPct;
+        el.toggleManualSl.checked = Boolean(state.settings.manualSlEnabled);
+        el.inputManualSl.value = state.settings.manualSlDist || 400;
+        el.manualSlWrap.classList.toggle('hidden', !state.settings.manualSlEnabled);
+        updateSessionButtonsUI();
+      }
+
+      function saveSettings() {
+        try {
+          localStorage.setItem(STORAGE_SETTINGS, JSON.stringify(state.settings));
+        } catch (err) {
+          console.warn('Settings save failed:', err);
+        }
+      }
+
+      function saveJournal() {
+        try {
+          localStorage.setItem(STORAGE_JOURNAL, JSON.stringify(state.journal));
+        } catch (err) {
+          console.warn('Journal save failed:', err);
+        }
+      }
+
+      /* ---------------------------------------------------------
+         6. LIVE IST CLOCK & SESSION STATUS
+      --------------------------------------------------------- */
+      function updateISTClock() {
+        const now = getISTParts(Date.now());
+        el.istClock.textContent = now.time12Sec;
+        if (now.isPrime) {
+          el.activeSessionBadge.textContent = '✅ আদর্শ ফান্ডেড সেশন (৬টা–১২টা)';
+          el.activeSessionBadge.className =
+            'inline-flex items-center px-2.5 py-1 rounded-full font-semibold text-xs bg-emerald-500/15 border border-[#22c55e]/40 text-[#22c55e]';
+        } else {
+          el.activeSessionBadge.textContent = '🌏 এশিয়ান/অফ-সেশন (পর্যবেক্ষণ)';
+          el.activeSessionBadge.className =
+            'inline-flex items-center px-2.5 py-1 rounded-full font-semibold text-xs bg-amber-500/15 border border-[#eab308]/40 text-[#facc15]';
+        }
+      }
+
+      function updateSessionButtonsUI() {
+        const isAll = state.settings.sessionMode === 'ALL';
+        if (isAll) {
+          el.btnSessionAll.className =
+            'py-2 px-2 rounded-lg text-xs sm:text-sm font-bold transition text-center leading-snug bg-[#eab308] text-[#0b1120] shadow';
+          el.btnSessionPrime.className =
+            'py-2 px-2 rounded-lg text-xs sm:text-sm font-semibold transition text-center leading-snug text-slate-400 hover:text-slate-200';
+        } else {
+          el.btnSessionAll.className =
+            'py-2 px-2 rounded-lg text-xs sm:text-sm font-semibold transition text-center leading-snug text-slate-400 hover:text-slate-200';
+          el.btnSessionPrime.className =
+            'py-2 px-2 rounded-lg text-xs sm:text-sm font-bold transition text-center leading-snug bg-[#22c55e] text-[#0b1120] shadow';
+        }
+      }
+
+      /* ---------------------------------------------------------
+         7. LIVE MARKET DATA FETCH (PRIMARY + FALLBACK)
+      --------------------------------------------------------- */
+      async function fetchMarketData(silent = false) {
+        if (!silent) {
+          el.scanBtn.disabled = true;
+          el.scanIcon.innerHTML = '<span class="inline-block w-4 h-4 border-2 border-[#0b1120] border-t-transparent rounded-full animate-spin-fast"></span>';
+          el.scanText.textContent = 'লাইভ ডেটা স্ক্যান হচ্ছে...';
+        }
+
+        let raw = null;
+        try {
+          const res = await fetch(API_PRIMARY, { cache: 'no-store' });
+          if (!res.ok) throw new Error('Primary API HTTP ' + res.status);
+          raw = await res.json();
+        } catch (primaryErr) {
+          try {
+            const res2 = await fetch(API_FALLBACK, { cache: 'no-store' });
+            if (!res2.ok) throw new Error('Fallback API HTTP ' + res2.status);
+            raw = await res2.json();
+          } catch (fallbackErr) {
+            el.connectionDot.className = 'inline-flex h-2.5 w-2.5 rounded-full bg-[#ef4444] shrink-0';
+            if (!silent) showToast('ইন্টারনেট বা Binance API সংযোগ ব্যর্থ হয়েছে। আবার চেষ্টা করুন।', 'error');
+            resetScanBtn();
+            return;
+          }
+        }
+
+        if (!Array.isArray(raw) || raw.length < 60) {
+          if (!silent) showToast('পর্যাপ্ত ক্যান্ডেল ডেটা পাওয়া যায়নি।', 'error');
+          resetScanBtn();
+          return;
+        }
+
+        el.connectionDot.className = 'inline-flex h-2.5 w-2.5 rounded-full bg-[#22c55e] shrink-0';
+
+        // Parse Binance klines
+        state.candles = raw.map((k) => ({
+          openTime: Number(k[0]),
+          open: parseFloat(k[1]),
+          high: parseFloat(k[2]),
+          low: parseFloat(k[3]),
+          close: parseFloat(k[4]),
+          volume: parseFloat(k[5]),
+          closeTime: Number(k[6]),
+        }));
+
+        // Closed candles exclude the last currently forming 30m candle
+        state.closedCandles = state.candles.slice(0, -1);
+
+        // Update Live Ticker
+        const forming = state.candles[state.candles.length - 1];
+        const prevPrice = state.lastPrice;
+        state.lastPrice = forming.close;
+
+        // Approx 24h change (48 candles of 30m = 24h)
+        const candle24hAgo = state.candles[Math.max(0, state.candles.length - 49)];
+        const chgPct = ((forming.close - candle24hAgo.open) / candle24hAgo.open) * 100;
+
+        el.livePrice.textContent = fmtPrice(forming.close);
+        if (prevPrice !== null && forming.close !== prevPrice) {
+          el.livePrice.classList.remove('text-white', 'text-[#22c55e]', 'text-[#ef4444]');
+          el.livePrice.classList.add(forming.close > prevPrice ? 'text-[#22c55e]' : 'text-[#ef4444]');
+          setTimeout(() => {
+            el.livePrice.classList.remove('text-[#22c55e]', 'text-[#ef4444]');
+            el.livePrice.classList.add('text-white');
+          }, 500);
+        }
+        const chgSign = chgPct >= 0 ? '+' : '';
+        el.liveChange.textContent = `২৪ ঘণ্টা: ${chgSign}${chgPct.toFixed(2)}%`;
+        el.liveChange.className = `text-xs font-num ${chgPct >= 0 ? 'text-[#22c55e]' : 'text-[#ef4444]'}`;
+
+        // Run Strategy Engine
+        runStrategyEngine();
+
+        if (!silent) {
+          if (state.isLiveSignal) {
+            showToast('🔥 নতুন লাইভ ৩০ মিনিট ব্রেকআউট সিগন্যাল পাওয়া গেছে!', 'success');
+          } else {
+            showToast('লাইভ ডেটা আপডেট হয়েছে।', 'info');
+          }
+        }
+        resetScanBtn();
+      }
+
+      function resetScanBtn() {
+        el.scanBtn.disabled = false;
+        el.scanIcon.textContent = '🔍';
+        el.scanText.textContent = 'ট্রেড খুঁজুন';
+      }
+
+      /* ---------------------------------------------------------
+         8. EXACT STRATEGY ENGINE (50 EMA + 14 ATR VOLATILITY BREAKOUT)
+      --------------------------------------------------------- */
+
+      /** Calculate 50-period EMA on close prices */
+      function calcEMA(candles, period) {
+        const ema = new Array(candles.length).fill(null);
+        if (candles.length < period) return ema;
+        const k = 2 / (period + 1);
+        let sum = 0;
+        for (let i = 0; i < period; i++) sum += candles[i].close;
+        ema[period - 1] = sum / period;
+        for (let i = period; i < candles.length; i++) {
+          ema[i] = candles[i].close * k + ema[i - 1] * (1 - k);
+        }
+        return ema;
+      }
+
+      /** Calculate 14-period ATR using True Range + Wilder's RMA smoothing */
+      function calcATR(candles, period) {
+        const tr = new Array(candles.length).fill(0);
+        const atr = new Array(candles.length).fill(null);
+        if (candles.length < period) return atr;
+
+        tr[0] = candles[0].high - candles[0].low;
+        for (let i = 1; i < candles.length; i++) {
+          const h = candles[i].high;
+          const l = candles[i].low;
+          const pc = candles[i - 1].close;
+          tr[i] = Math.max(h - l, Math.abs(h - pc), Math.abs(l - pc));
+        }
+
+        let sum = 0;
+        for (let i = 0; i < period; i++) sum += tr[i];
+        atr[period - 1] = sum / period;
+
+        for (let i = period; i < candles.length; i++) {
+          atr[i] = (atr[i - 1] * (period - 1) + tr[i]) / period;
+        }
+        return atr;
+      }
+
+      /** Evaluate a single closed candle index for a valid Volatility Breakout */
+      function evaluateCandleSignal(idx) {
+        const c = state.closedCandles[idx];
+        const ema = state.ema50[idx];
+        const atr = state.atr14[idx];
+        if (!c || ema === null || atr === null || atr <= 0) return null;
+
+        const body = Math.abs(c.close - c.open);
+        const threshold = ATR_MULT * atr;
+        const isBreakout = body > threshold;
+        if (!isBreakout) return null;
+
+        const isBull = c.close > c.open && c.close > ema;
+        const isBear = c.close < c.open && c.close < ema;
+        if (!isBull && !isBear) return null;
+
+        const direction = isBull ? 'LONG' : 'SHORT';
+        const entry = c.close;
+        const sl = direction === 'LONG' ? c.low : c.high;
+        const riskDist = Math.abs(entry - sl);
+        if (riskDist <= 0) return null;
+
+        const tp = direction === 'LONG' ? entry + FIXED_RR * riskDist : entry - FIXED_RR * riskDist;
+        const riskPctMove = (riskDist / entry) * 100;
+        const signalTimeMs = c.closeTime + 1; // Exact time when 30m candle closed
+        const ist = getISTParts(signalTimeMs);
+
+        return {
+          candleIndex: idx,
+          direction,
+          entry,
+          sl,
+          tp,
+          riskDist,
+          riskPctMove,
+          body,
+          atr,
+          threshold,
+          bodyAtrRatio: body / atr,
+          ema50: ema,
+          openTime: c.openTime,
+          closeTime: signalTimeMs,
+          ist,
+          isPrimeSession: ist.isPrime,
+          candlesAgo: state.closedCandles.length - 1 - idx,
+        };
+      }
+
+      function runStrategyEngine() {
+        // Compute indicators across all candles so EMA renders smoothly onto live forming candle too
+        state.ema50 = calcEMA(state.candles, EMA_PERIOD);
+        state.atr14 = calcATR(state.candles, ATR_PERIOD);
+
+        const lastClosedIdx = state.closedCandles.length - 1;
+        const lastC = state.closedCandles[lastClosedIdx];
+        const lastEma = state.ema50[lastClosedIdx];
+        const lastAtr = state.atr14[lastClosedIdx];
+
+        // Update Live Market Telemetry Strip (based on latest closed 30m candle)
+        if (lastC && lastEma !== null && lastAtr !== null) {
+          const isBullBias = lastC.close > lastEma;
+          el.telEmaBias.textContent = isBullBias ? 'বুলিশ (▲)' : 'বিয়ারিশ (▼)';
+          el.telEmaBias.className = `mt-0.5 text-sm font-bold ${isBullBias ? 'text-[#22c55e]' : 'text-[#ef4444]'}`;
+          el.telEmaVal.textContent = fmtShortPrice(lastEma);
+
+          const body = Math.abs(lastC.close - lastC.open);
+          const ratio = body / (ATR_MULT * lastAtr);
+          el.telBodyRatio.textContent = `${(body / lastAtr).toFixed(2)}× / 1.30×`;
+          el.telBodyRatio.className = `mt-0.5 text-sm font-bold font-num ${ratio > 1 ? 'text-[#eab308]' : 'text-slate-200'}`;
+          el.telAtrVal.textContent = `ATR: $${lastAtr.toFixed(0)}`;
+        }
+
+        // Check latest closed candle first
+        const requirePrime = state.settings.sessionMode === 'PRIME';
+        const latestSig = evaluateCandleSignal(lastClosedIdx);
+
+        if (latestSig && (!requirePrime || latestSig.isPrimeSession)) {
+          state.activeSetup = latestSig;
+          state.isLiveSignal = true;
+        } else {
+          state.isLiveSignal = false;
+          // Search backwards across the last 100 closed candles for the most recent valid breakout
+          let found = null;
+          const minIdx = Math.max(EMA_PERIOD, lastClosedIdx - 100);
+          for (let i = lastClosedIdx - 1; i >= minIdx; i--) {
+            const sig = evaluateCandleSignal(i);
+            if (sig && (!requirePrime || sig.isPrimeSession)) {
+              found = sig;
+              break;
+            }
+          }
+          state.activeSetup = found;
+        }
+
+        renderSetupCard();
+        recalculateRiskUI();
+        renderChart();
+      }
+
+      /* ---------------------------------------------------------
+         9. RENDER SETUP CARD & CHECKLIST
+      --------------------------------------------------------- */
+      function renderSetupCard() {
+        const s = state.activeSetup;
+
+        if (!s) {
+          el.noSetupBox.classList.remove('hidden');
+          el.setupContent.classList.add('hidden');
+          el.signalStatusBadge.textContent = '⚠️ কোনো বৈধ সিগন্যাল নেই';
+          el.signalStatusBadge.className =
+            'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#0b1120] border border-[#1e293b] text-slate-400';
+          el.setupTimeBadge.textContent = '--';
+          return;
+        }
+
+        el.noSetupBox.classList.add('hidden');
+        el.setupContent.classList.remove('hidden');
+
+        // Status badge: Live vs Historical Recent
+        if (state.isLiveSignal) {
+          el.signalStatusBadge.textContent = '🔥 লাইভ অ্যাক্টিভ সিগন্যাল';
+          el.signalStatusBadge.className =
+            'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#22c55e]/20 border border-[#22c55e] text-[#22c55e] glow-live';
+        } else {
+          el.signalStatusBadge.textContent = '🕒 সর্বশেষ বৈধ ব্রেকআউট সেটআপ';
+          el.signalStatusBadge.className =
+            'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#eab308]/15 border border-[#eab308]/40 text-[#facc15]';
+        }
+
+        el.setupTimeBadge.textContent = `${s.ist.day}/${s.ist.month} • ${s.ist.time12} IST`;
+
+        // Direction badge
+        if (s.direction === 'LONG') {
+          el.setupDirectionBadge.textContent = '▲ LONG';
+          el.setupDirectionBadge.className =
+            'inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl text-base font-bold bg-emerald-500/15 text-[#22c55e] border border-[#22c55e]/40';
+        } else {
+          el.setupDirectionBadge.textContent = '▼ SHORT';
+          el.setupDirectionBadge.className =
+            'inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl text-base font-bold bg-red-500/15 text-[#ef4444] border border-[#ef4444]/40';
+        }
+
+        el.setupSessionTag.textContent = s.isPrimeSession
+          ? '✅ আদর্শ ফান্ডেড সেশন (৬টা–১২টা IST)'
+          : '🌏 এশিয়ান/অফ-সেশন (পর্যবেক্ষণ)';
+        el.setupSessionTag.className = `text-xs font-semibold ${s.isPrimeSession ? 'text-[#22c55e]' : 'text-[#facc15]'}`;
+
+        el.setupCandleAgo.textContent =
+          s.candlesAgo === 0
+            ? 'এইমাত্র ক্লোজ হওয়া ৩০মি ক্যান্ডেলে সিগন্যাল'
+            : `${s.candlesAgo} ক্যান্ডেল আগে (${(s.candlesAgo * 0.5).toFixed(1)} ঘণ্টা আগে)`;
+
+        // Core 4 metrics
+        el.metricEntry.textContent = fmtPrice(s.entry);
+        el.metricSl.textContent = fmtPrice(s.sl);
+        el.metricTp.textContent = fmtPrice(s.tp);
+        el.metricDist.textContent = `$${s.riskDist.toFixed(2)}`;
+        el.metricDistPct.textContent = `${s.riskPctMove.toFixed(2)}% দূরত্ব`;
+
+        // Condition Checklist
+        const emaText = s.direction === 'LONG' ? 'ক্লোজ > ৫০ EMA (বুলিশ)' : 'ক্লোজ < ৫০ EMA (বিয়ারিশ)';
+        const items = [
+          {
+            ok: true,
+            label: `৫০ EMA ফিল্টার: ${emaText}`,
+            val: fmtShortPrice(s.ema50),
+          },
+          {
+            ok: true,
+            label: `বডি > ১.৩× ATR(14) ব্রেকআউট`,
+            val: `$${s.body.toFixed(0)} > $${s.threshold.toFixed(0)} (${s.bodyAtrRatio.toFixed(2)}×)`,
+          },
+          {
+            ok: true,
+            label: `ফিক্সড ১:৪ রিস্ক-রিওয়ার্ড টার্গেট`,
+            val: `TP = ৪× SL দূরত্ব`,
+          },
+          {
+            ok: s.isPrimeSession,
+            label: `সেশন স্ট্যাটাস (${s.ist.time12} IST)`,
+            val: s.isPrimeSession ? 'আদর্শ সেশন' : 'এশিয়া/অফ-সেশন',
+          },
+        ];
+
+        el.checklistItems.innerHTML = items
+          .map(
+            (item) => `
+          <div class="flex items-center justify-between gap-2 py-1 border-b border-[#1e293b]/60 last:border-b-0">
+            <span class="${item.ok ? 'text-slate-200' : 'text-amber-300'}">
+              ${item.ok ? '✅' : '⚠️'} ${item.label}
+            </span>
+            <span class="font-num text-[11px] text-slate-400 shrink-0">${item.val}</span>
+          </div>`
+          )
+          .join('');
+      }
+
+      /* ---------------------------------------------------------
+         10. RISK & POSITION SIZE CALCULATOR (INSTANT LIVE)
+      --------------------------------------------------------- */
+      function recalculateRiskUI() {
+        const cap = Math.max(0, parseFloat(el.inputCapital.value) || 0);
+        const riskPct = Math.max(0, parseFloat(el.inputRiskPct.value) || 0);
+        const manualOn = el.toggleManualSl.checked;
+        const manualDist = Math.max(0, parseFloat(el.inputManualSl.value) || 0);
+
+        state.settings.capital = cap;
+        state.settings.riskPct = riskPct;
+        state.settings.manualSlEnabled = manualOn;
+        state.settings.manualSlDist = manualDist;
+        saveSettings();
+
+        const riskUsd = (cap * riskPct) / 100;
+        const tpUsd = riskUsd * FIXED_RR;
+
+        // Update Calculator Card
+        el.calcRiskUsd.textContent = fmtUSD(riskUsd);
+        el.calcTpUsd.textContent = fmtUSD(tpUsd);
+
+        const activeDist = manualOn
+          ? manualDist
+          : state.activeSetup
+          ? state.activeSetup.riskDist
+          : 0;
+
+        if (activeDist > 0) {
+          const calcBtc = riskUsd / activeDist;
+          el.calcBtcLot.textContent = `${calcBtc.toFixed(4)} BTC`;
+        } else {
+          el.calcBtcLot.textContent = '-- BTC';
+        }
+
+        // Update Setup Card Position Box (always tied to active setup's actual SL distance)
+        el.posCapSummary.textContent = `$${cap.toLocaleString('en-US')} • ${riskPct}%`;
+        el.posRiskUsd.textContent = fmtUSD(riskUsd);
+        el.posTpUsd.textContent = fmtUSD(tpUsd);
+
+        if (state.activeSetup && state.activeSetup.riskDist > 0) {
+          const btcSize = riskUsd / state.activeSetup.riskDist;
+          const notional = btcSize * state.activeSetup.entry;
+          el.posBtcSize.textContent = `${btcSize.toFixed(4)} BTC`;
+          el.posNotional.textContent = fmtUSD(notional);
+        } else {
+          el.posBtcSize.textContent = '-- BTC';
+          el.posNotional.textContent = '$--';
+        }
+      }
+
+      /* ---------------------------------------------------------
+         11. INTERACTIVE HTML5 CANVAS CANDLESTICK CHART
+      --------------------------------------------------------- */
+      function renderChart() {
+        const canvas = el.canvas;
+        const container = el.chartContainer;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        const width = container.clientWidth;
+        const height = container.clientHeight;
+        if (!width || !height || state.candles.length === 0) return;
+
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        // Background
+        ctx.fillStyle = '#0b1120';
+        ctx.fillRect(0, 0, width, height);
+
+        // Select 55 candles window so the active setup is always clearly visible
+        const total = state.candles.length;
+        const windowSize = 55;
+        let startIdx = Math.max(0, total - windowSize);
+
+        if (state.activeSetup && state.activeSetup.candleIndex < startIdx + 3) {
+          startIdx = Math.max(0, state.activeSetup.candleIndex - 20);
+        }
+        const endIdx = Math.min(total, startIdx + windowSize);
+        const visCandles = state.candles.slice(startIdx, endIdx);
+        const visEma = state.ema50.slice(startIdx, endIdx);
+
+        // Determine Y-axis bounds (include candles, EMA, and setup Entry/SL/TP)
+        let minP = Infinity;
+        let maxP = -Infinity;
+        for (let i = 0; i < visCandles.length; i++) {
+          if (visCandles[i].low < minP) minP = visCandles[i].low;
+          if (visCandles[i].high > maxP) maxP = visCandles[i].high;
+          if (visEma[i] !== null) {
+            if (visEma[i] < minP) minP = visEma[i];
+            if (visEma[i] > maxP) maxP = visEma[i];
+          }
+        }
+        if (state.activeSetup) {
+          minP = Math.min(minP, state.activeSetup.sl, state.activeSetup.tp, state.activeSetup.entry);
+          maxP = Math.max(maxP, state.activeSetup.sl, state.activeSetup.tp, state.activeSetup.entry);
+        }
+
+        const range = Math.max(maxP - minP, 1);
+        minP -= range * 0.08;
+        maxP += range * 0.08;
+
+        const padLeft = 8;
+        const padRight = 68;
+        const padTop = 20;
+        const padBottom = 22;
+        const plotW = width - padLeft - padRight;
+        const plotH = height - padTop - padBottom;
+
+        state.chartViewport = {
+          candles: visCandles,
+          ema: visEma,
+          startIdx,
+          minPrice: minP,
+          maxPrice: maxP,
+          padLeft,
+          padRight,
+          padTop,
+          padBottom,
+          hoverIdx: state.chartViewport.hoverIdx,
+        };
+
+        const priceToY = (p) => padTop + ((maxP - p) / (maxP - minP)) * plotH;
+        const stepX = plotW / visCandles.length;
+        const idxToX = (i) => padLeft + (i + 0.5) * stepX;
+
+        // Horizontal grid lines + right-axis scale
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 1;
+        ctx.font = '10px "JetBrains Mono", monospace';
+        ctx.fillStyle = '#64748b';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+
+        const gridCount = 5;
+        for (let g = 0; g <= gridCount; g++) {
+          const p = minP + ((maxP - minP) * g) / gridCount;
+          const y = priceToY(p);
+          ctx.beginPath();
+          ctx.moveTo(padLeft, y);
+          ctx.lineTo(width - padRight, y);
+          ctx.stroke();
+          ctx.fillText(Math.round(p).toLocaleString('en-US'), width - padRight + 6, y);
+        }
+
+        // Highlight breakout signal candle column
+        let sigRelIdx = -1;
+        if (state.activeSetup) {
+          sigRelIdx = state.activeSetup.candleIndex - startIdx;
+          if (sigRelIdx >= 0 && sigRelIdx < visCandles.length) {
+            const sx = idxToX(sigRelIdx);
+            ctx.fillStyle = 'rgba(234, 179, 8, 0.13)';
+            ctx.fillRect(sx - stepX * 0.65, padTop, stepX * 1.3, plotH);
+          }
+        }
+
+        // Draw Candlesticks
+        const candleW = Math.max(2.5, Math.min(9, stepX * 0.66));
+        for (let i = 0; i < visCandles.length; i++) {
+          const c = visCandles[i];
+          const x = idxToX(i);
+          const yO = priceToY(c.open);
+          const yC = priceToY(c.close);
+          const yH = priceToY(c.high);
+          const yL = priceToY(c.low);
+          const isUp = c.close >= c.open;
+          const color = isUp ? '#22c55e' : '#ef4444';
+
+          // Wick
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(x, yH);
+          ctx.lineTo(x, yL);
+          ctx.stroke();
+
+          // Body
+          const bodyTop = Math.min(yO, yC);
+          const bodyH = Math.max(1.5, Math.abs(yC - yO));
+          ctx.fillStyle = color;
+          ctx.fillRect(x - candleW / 2, bodyTop, candleW, bodyH);
+
+          // Gold border around breakout signal candle
+          if (i === sigRelIdx) {
+            ctx.strokeStyle = '#facc15';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(x - candleW / 2 - 1, bodyTop - 1, candleW + 2, bodyH + 2);
+          }
+        }
+
+        // Draw 50 EMA smooth blue line
+        ctx.strokeStyle = '#3b82f6';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        let started = false;
+        for (let i = 0; i < visEma.length; i++) {
+          if (visEma[i] === null) continue;
+          const x = idxToX(i);
+          const y = priceToY(visEma[i]);
+          if (!started) {
+            ctx.moveTo(x, y);
+            started = true;
+          } else {
+            ctx.lineTo(x, y);
+          }
+        }
+        ctx.stroke();
+
+        // Draw Horizontal Dashed TP, Entry, SL lines & Right-Axis Price Tags
+        if (state.activeSetup) {
+          const drawLevelLine = (price, color, bgTag, labelText) => {
+            const y = priceToY(price);
+            ctx.save();
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 1.3;
+            ctx.setLineDash([5, 4]);
+            ctx.beginPath();
+            ctx.moveTo(padLeft, y);
+            ctx.lineTo(width - padRight, y);
+            ctx.stroke();
+            ctx.restore();
+
+            // Left inline label
+            ctx.font = 'bold 9.5px "JetBrains Mono", monospace';
+            ctx.fillStyle = color;
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'bottom';
+            ctx.fillText(labelText, padLeft + 4, y - 2);
+
+            // Right axis price pill
+            const tagH = 16;
+            const tagW = padRight - 4;
+            const tagX = width - padRight + 2;
+            const tagY = Math.max(2, Math.min(height - tagH - 2, y - tagH / 2));
+            ctx.fillStyle = bgTag;
+            ctx.beginPath();
+            ctx.roundRect(tagX, tagY, tagW, tagH, 4);
+            ctx.fill();
+
+            ctx.fillStyle = '#0b1120';
+            ctx.font = 'bold 9.5px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(Math.round(price).toLocaleString('en-US'), tagX + tagW / 2, tagY + tagH / 2 + 0.5);
+          };
+
+          drawLevelLine(state.activeSetup.tp, '#22c55e', '#22c55e', 'TP 1:4');
+          drawLevelLine(state.activeSetup.entry, '#38bdf8', '#e2e8f0', 'ENTRY');
+          drawLevelLine(state.activeSetup.sl, '#ef4444', '#ef4444', 'SL');
+        }
+
+        // Bottom X-axis IST timestamps (4 evenly spaced ticks)
+        ctx.fillStyle = '#64748b';
+        ctx.font = '9.5px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        const tickStep = Math.max(1, Math.floor(visCandles.length / 4));
+        for (let i = 0; i < visCandles.length; i += tickStep) {
+          const ist = getISTParts(visCandles[i].openTime);
+          ctx.fillText(`${ist.hour}:${ist.minute}`, idxToX(i), height - padBottom + 6);
+        }
+
+        // Crosshair hover line
+        const hIdx = state.chartViewport.hoverIdx;
+        if (hIdx >= 0 && hIdx < visCandles.length) {
+          const hx = idxToX(hIdx);
+          ctx.save();
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+          ctx.setLineDash([3, 3]);
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(hx, padTop);
+          ctx.lineTo(hx, height - padBottom);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      function handleChartPointer(clientX) {
+        const vp = state.chartViewport;
+        if (!vp.candles.length) return;
+        const rect = el.canvas.getBoundingClientRect();
+        const x = clientX - rect.left;
+        const plotW = rect.width - vp.padLeft - vp.padRight;
+        const rel = x - vp.padLeft;
+        if (rel < 0 || rel > plotW) {
+          clearChartHover();
+          return;
+        }
+        const idx = Math.min(vp.candles.length - 1, Math.max(0, Math.floor((rel / plotW) * vp.candles.length)));
+        if (vp.hoverIdx !== idx) {
+          vp.hoverIdx = idx;
+          renderChart();
+        }
+        const c = vp.candles[idx];
+        const e = vp.ema[idx];
+        const ist = getISTParts(c.openTime);
+        el.chartTooltip.innerHTML = `
+          <div class="text-slate-400">${ist.day}/${ist.month} ${ist.time12} IST</div>
+          <div>O:${fmtShortPrice(c.open)} H:${fmtShortPrice(c.high)} L:${fmtShortPrice(c.low)} C:<span class="${c.close >= c.open ? 'text-[#22c55e]' : 'text-[#ef4444]'} font-bold">${fmtShortPrice(c.close)}</span></div>
+          ${e !== null ? `<div class="text-[#3b82f6]">EMA50: ${fmtShortPrice(e)}</div>` : ''}
+        `;
+        el.chartTooltip.classList.remove('hidden');
+      }
+
+      function clearChartHover() {
+        if (state.chartViewport.hoverIdx !== -1) {
+          state.chartViewport.hoverIdx = -1;
+          el.chartTooltip.classList.add('hidden');
+          renderChart();
+        }
+      }
+
+      /* ---------------------------------------------------------
+         12. PERSONAL TRADE JOURNAL & DAILY 2-SL TRACKER
+      --------------------------------------------------------- */
+      function addCurrentSetupToJournal() {
+        const s = state.activeSetup;
+        if (!s) {
+          showToast('জার্নালে রাখার মতো কোনো সক্রিয় সেটআপ নেই।', 'error');
+          return;
+        }
+
+        const cap = state.settings.capital || 5000;
+        const riskPct = state.settings.riskPct || 0.5;
+        const riskUsd = (cap * riskPct) / 100;
+        const btcSize = s.riskDist > 0 ? riskUsd / s.riskDist : 0;
+        const nowIst = getISTParts(Date.now());
+
+        const entryObj = {
+          id: 'tr_' + Date.now() + '_' + Math.floor(Math.random() * 999),
+          savedAtMs: Date.now(),
+          dateKeyIST: nowIst.dateKey,
+          timeLabelIST: `${nowIst.day}/${nowIst.month} ${nowIst.time12}`,
+          direction: s.direction,
+          session: s.isPrimeSession ? 'আদর্শ সেশন' : 'এশিয়া/অফ-সেশন',
+          entry: s.entry,
+          sl: s.sl,
+          tp: s.tp,
+          riskUsd,
+          btcSize,
+          status: 'OPEN', // 'OPEN' | 'WIN' | 'LOSS'
+        };
+
+        state.journal.unshift(entryObj);
+        saveJournal();
+        renderJournal();
+        showToast('📒 ট্রেডটি সফলভাবে জার্নালে সেভ হয়েছে!', 'success');
+      }
+
+      function setJournalStatus(id, newStatus) {
+        const item = state.journal.find((t) => t.id === id);
+        if (!item) return;
+        item.status = newStatus;
+        saveJournal();
+        renderJournal();
+      }
+
+      function deleteJournalItem(id) {
+        state.journal = state.journal.filter((t) => t.id !== id);
+        saveJournal();
+        renderJournal();
+        showToast('ট্রেডটি জার্নাল থেকে মুছে ফেলা হয়েছে।', 'info');
+      }
+
+      function renderJournal() {
+        const todayKey = getISTParts(Date.now()).dateKey;
+        let wins = 0;
+        let losses = 0;
+        let netR = 0;
+        let todaySLCount = 0;
+
+        for (const t of state.journal) {
+          if (t.status === 'WIN') {
+            wins++;
+            netR += FIXED_RR;
+          } else if (t.status === 'LOSS') {
+            losses++;
+            netR -= 1;
+            if (t.dateKeyIST === todayKey) todaySLCount++;
+          }
+        }
+
+        // Update Summary Strip
+        el.jTotal.textContent = state.journal.length;
+        el.jWins.textContent = wins;
+        el.jLosses.textContent = losses;
+        el.jNetR.textContent = `${netR >= 0 ? '+' : ''}${netR.toFixed(1)}R`;
+        el.jNetR.className = `text-base font-bold font-num ${
+          netR > 0 ? 'text-[#22c55e]' : netR < 0 ? 'text-[#ef4444]' : 'text-[#eab308]'
+        }`;
+
+        // Update Daily 2-SL Discipline Indicators
+        const slText = `আজকের SL: ${todaySLCount} / 2`;
+        el.journalDailySlPill.textContent = slText;
+        el.telDailySl.textContent = `${todaySLCount} / 2`;
+
+        if (todaySLCount >= 2) {
+          el.disciplineAlert.classList.remove('hidden');
+          el.journalDailySlPill.className =
+            'px-3 py-1 rounded-full text-xs font-bold font-num bg-red-500/20 border border-[#ef4444] text-[#ef4444]';
+          el.telDailySl.className = 'mt-0.5 text-sm font-bold font-num text-[#ef4444]';
+          el.telSlStatus.textContent = 'ট্রেড বন্ধ রাখুন!';
+          el.telSlStatus.className = 'text-[11px] font-bold text-[#ef4444] mt-0.5';
+        } else {
+          el.disciplineAlert.classList.add('hidden');
+          el.journalDailySlPill.className =
+            'px-3 py-1 rounded-full text-xs font-bold font-num bg-[#0b1120] border border-[#1e293b] text-slate-200';
+          el.telDailySl.className = 'mt-0.5 text-sm font-bold font-num text-slate-200';
+          el.telSlStatus.textContent = todaySLCount === 1 ? 'সতর্ক থাকুন (১ বাকি)' : 'নিরাপদ';
+          el.telSlStatus.className = `text-[11px] mt-0.5 ${todaySLCount === 1 ? 'text-[#eab308]' : 'text-[#22c55e]'}`;
+        }
+
+        // Render Trade List
+        if (state.journal.length === 0) {
+          el.journalList.innerHTML = `
+            <div class="rounded-xl bg-[#0b1120] border border-[#1e293b] p-5 text-center text-xs text-slate-400">
+              এখনও কোনো ট্রেড জার্নালে রাখা হয়নি। উপরের চার্টের নিচে <strong>"এই ট্রেড জার্নালে রাখুন"</strong> বাটনে ট্যাপ করুন।
+            </div>`;
+          return;
+        }
+
+        el.journalList.innerHTML = state.journal
+          .map((t) => {
+            const isLong = t.direction === 'LONG';
+            const dirColor = isLong ? 'text-[#22c55e]' : 'text-[#ef4444]';
+            const dirBadge = isLong ? '▲ LONG' : '▼ SHORT';
+
+            const btnCls = (active, colorCls) =>
+              active
+                ? `px-2.5 py-1.5 rounded-lg text-[11px] font-bold ${colorCls} transition cursor-pointer`
+                : `px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-[#131c31] border border-[#1e293b] text-slate-400 hover:text-slate-200 transition cursor-pointer`;
+
+            return `
+            <div class="rounded-xl bg-[#0b1120] border border-[#1e293b] p-3 space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <span class="text-xs font-bold ${dirColor}">${dirBadge}</span>
+                  <span class="text-[11px] text-slate-400 font-num">${t.timeLabelIST}</span>
+                  <span class="text-[10px] px-1.5 py-0.5 rounded bg-[#131c31] text-slate-300 border border-[#1e293b]">${t.session}</span>
+                </div>
+                <button data-action="delete" data-id="${t.id}" type="button" title="মুছুন"
+                  class="text-slate-500 hover:text-[#ef4444] text-xs px-1.5 py-0.5 transition cursor-pointer">✕</button>
+              </div>
+
+              <div class="grid grid-cols-3 gap-1.5 text-[11px] font-num">
+                <div><span class="text-slate-400">E:</span> <span class="text-white font-semibold">${fmtShortPrice(t.entry)}</span></div>
+                <div><span class="text-red-400">SL:</span> <span class="text-[#ef4444] font-semibold">${fmtShortPrice(t.sl)}</span></div>
+                <div><span class="text-emerald-400">TP:</span> <span class="text-[#22c55e] font-semibold">${fmtShortPrice(t.tp)}</span></div>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#1e293b]/70">
+                <div class="text-[11px] font-num text-slate-400">
+                  সাইজ: <span class="text-[#eab308] font-bold">${Number(t.btcSize).toFixed(4)} BTC</span> • ঝুঁকি: <span class="text-slate-200">$${Number(t.riskUsd).toFixed(2)}</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <button data-action="status" data-status="OPEN" data-id="${t.id}" type="button"
+                    class="${btnCls(t.status === 'OPEN', 'bg-sky-500/20 text-sky-300 border border-sky-400/50')}">খোলা</button>
+                  <button data-action="status" data-status="WIN" data-id="${t.id}" type="button"
+                    class="${btnCls(t.status === 'WIN', 'bg-[#22c55e] text-[#0b1120]')}">জয় (+4R)</button>
+                  <button data-action="status" data-status="LOSS" data-id="${t.id}" type="button"
+                    class="${btnCls(t.status === 'LOSS', 'bg-[#ef4444] text-white')}">লস (-1R)</button>
+                </div>
+              </div>
+            </div>`;
+          })
+          .join('');
+      }
+
+      /* ---------------------------------------------------------
+         13. EVENT LISTENERS & INITIALIZATION
+      --------------------------------------------------------- */
+      function bindEvents() {
+        // Primary Scan Button
+        el.scanBtn.addEventListener('click', () => fetchMarketData(false));
+
+        // Session Filter Toggle
+        el.btnSessionAll.addEventListener('click', () => {
+          state.settings.sessionMode = 'ALL';
+          saveSettings();
+          updateSessionButtonsUI();
+          runStrategyEngine();
+        });
+
+        el.btnSessionPrime.addEventListener('click', () => {
+          state.settings.sessionMode = 'PRIME';
+          saveSettings();
+          updateSessionButtonsUI();
+          runStrategyEngine();
+        });
+
+        el.switchToAllBtn.addEventListener('click', () => {
+          state.settings.sessionMode = 'ALL';
+          saveSettings();
+          updateSessionButtonsUI();
+          runStrategyEngine();
+        });
+
+        // Risk Calculator Instant Inputs
+        el.inputCapital.addEventListener('input', recalculateRiskUI);
+        el.inputRiskPct.addEventListener('input', recalculateRiskUI);
+        el.inputManualSl.addEventListener('input', recalculateRiskUI);
+        el.toggleManualSl.addEventListener('change', () => {
+          el.manualSlWrap.classList.toggle('hidden', !el.toggleManualSl.checked);
+          recalculateRiskUI();
+        });
+
+        // Save to Journal
+        el.saveJournalBtn.addEventListener('click', addCurrentSetupToJournal);
+
+        // Journal list event delegation
+        el.journalList.addEventListener('click', (e) => {
+          const btn = e.target.closest('button[data-action]');
+          if (!btn) return;
+          const id = btn.getAttribute('data-id');
+          const action = btn.getAttribute('data-action');
+          if (action === 'status') {
+            setJournalStatus(id, btn.getAttribute('data-status'));
+          } else if (action === 'delete') {
+            deleteJournalItem(id);
+          }
+        });
+
+        // Clear Journal Modal
+        el.clearJournalBtn.addEventListener('click', () => {
+          if (state.journal.length === 0) {
+            showToast('জার্নাল ইতিমধ্যেই খালি আছে।', 'info');
+            return;
+          }
+          el.confirmModal.classList.remove('hidden');
+          el.confirmModal.classList.add('flex');
+        });
+
+        el.modalCancelBtn.addEventListener('click', () => {
+          el.confirmModal.classList.add('hidden');
+          el.confirmModal.classList.remove('flex');
+        });
+
+        el.modalConfirmBtn.addEventListener('click', () => {
+          state.journal = [];
+          saveJournal();
+          renderJournal();
+          el.confirmModal.classList.add('hidden');
+          el.confirmModal.classList.remove('flex');
+          showToast('সমস্ত জার্নাল ডেটা মুছে ফেলা হয়েছে।', 'info');
+        });
+
+        // Chart Pointer & Touch Interactions
+        el.canvas.addEventListener('mousemove', (e) => handleChartPointer(e.clientX));
+        el.canvas.addEventListener('mouseleave', clearChartHover);
+        el.canvas.addEventListener('touchstart', (e) => {
+          if (e.touches[0]) handleChartPointer(e.touches[0].clientX);
+        }, { passive: true });
+        el.canvas.addEventListener('touchmove', (e) => {
+          if (e.touches[0]) handleChartPointer(e.touches[0].clientX);
+        }, { passive: true });
+        el.canvas.addEventListener('touchend', clearChartHover);
+
+        // Responsive Canvas Redraw
+        window.addEventListener('resize', () => {
+          if (state.candles.length) renderChart();
+        });
+      }
+
+      /* ---------------------------------------------------------
+         14. BOOTSTRAP APP
+      --------------------------------------------------------- */
+      window.addEventListener('DOMContentLoaded', () => {
+        loadStorage();
+        bindEvents();
+        updateISTClock();
+        renderJournal();
+        recalculateRiskUI();
+
+        // Live IST clock every second
+        setInterval(updateISTClock, 1000);
+
+        // Initial instant scan
+        fetchMarketData(true);
+
+        // Background lightweight refresh every 30 seconds
+        setInterval(() => fetchMarketData(true), 30000);
+      });
+    })();
+  </script>
+</body>
+</html>
