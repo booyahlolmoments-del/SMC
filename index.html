@@ -1,0 +1,138 @@
+<!DOCTYPE html><html lang="bn"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0c1220"><title>BTC Strategy Lab</title>
+<style>
+:root{--bg:#0c1220;--pn:#141c2e;--pn2:#1a2438;--ln:#25304a;--tx:#e9eefb;--mu:#8b97b3;--up:#2fd1a4;--dn:#ff6b7d;--gd:#e9b949}
+*{box-sizing:border-box;margin:0}
+body{background:radial-gradient(1200px 400px at 50% -100px,#1b2a4d,var(--bg));background-attachment:fixed;color:var(--tx);font:15px/1.5 system-ui,-apple-system,"Noto Sans Bengali",sans-serif;max-width:560px;margin:auto;padding:calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset-bottom) + 28px)}
+header{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:14px}
+h1{font-size:19px;font-weight:700}h1 span{color:var(--gd)}
+#px{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
+.card{background:var(--pn);border:1px solid var(--ln);border-radius:16px;padding:14px;margin-top:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.chip{flex:1;min-width:92px;background:var(--pn2);border-radius:12px;padding:9px 11px}
+.chip small{display:block;color:var(--mu);font-size:12px}.chip b{font-size:15px}
+.up{color:var(--up)}.dn{color:var(--dn)}.mu{color:var(--mu)}.gd{color:var(--gd)}
+#go{width:100%;border:0;border-radius:14px;padding:15px;font:inherit;font-size:17px;font-weight:700;color:#1a1405;background:linear-gradient(135deg,#f6cf6a,#e9a52c);box-shadow:0 6px 20px #e9b94940}
+#go:disabled{opacity:.6}
+.big{font-size:22px;font-weight:800}
+.lv{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.lv div{background:var(--pn2);border-radius:12px;padding:9px 11px}.lv small{display:block;color:var(--mu);font-size:12px}
+.lv b{font-variant-numeric:tabular-nums}
+canvas{width:100%;height:240px;display:block;margin-top:10px;border-radius:12px;background:#0f1626}
+table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
+td,th{padding:7px 4px;border-bottom:1px solid var(--ln);text-align:right;font-weight:500}
+th{color:var(--mu);font-size:12px}td:first-child,th:first-child{text-align:left}
+label{display:block;color:var(--mu);font-size:12px;margin-top:8px}
+input{width:100%;background:var(--pn2);border:1px solid var(--ln);color:var(--tx);border-radius:10px;padding:9px;font:inherit}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+h3{font-size:15px;margin-bottom:2px}
+.note{font-size:12px;color:var(--mu);margin-top:14px;line-height:1.6}
+.sm{width:100%;margin-top:10px;background:var(--pn2);border:1px solid var(--ln);color:var(--tx);border-radius:10px;padding:10px;font:inherit}
+summary{cursor:pointer;font-weight:600}
+ol{padding-left:18px;margin-top:8px;font-size:13px;color:var(--mu)}ol li{padding:2px 0}
+</style></head><body>
+<header><h1>BTC <span>Strategy Lab</span></h1><div id="px">—</div></header>
+<button id="go">🔍 সেটআপ খুঁজুন</button>
+<div id="out"></div>
+<div class="card"><details><summary>স্ট্র্যাটেজির নিয়ম</summary><ol>
+<li>১H চার্টে দাম EMA50 ও ডেইলি VWAP-এর উপরে হলে শুধু লং, দুটোর নিচে হলে শুধু শর্ট।</li>
+<li>১৫m চার্টে দাম EMA20 বা VWAP-এ পুলব্যাক করে রিজেকশন ক্যান্ডেল (পিন বার বা এনগালফিং) ক্লোজ করলে এন্ট্রি।</li>
+<li>SL পুলব্যাকের সুইং লো/হাইয়ের বাইরে। TP1 ১:১ (অর্ধেক বন্ধ, SL এন্ট্রিতে), TP2 ১:২।</li>
+<li>প্রতি ট্রেডে ০.৫–১% ঝুঁকি, দিনে সর্বোচ্চ ৩ ট্রেড, ২টো SL হলে সেদিন বন্ধ।</li></ol></details></div>
+<div class="card"><h3>সেটিংস</h3>
+<div class="g2"><div><label>ক্যাপিটাল (USDT)</label><input id="scap" type="number"></div><div><label>ঝুঁকি প্রতি ট্রেডে %</label><input id="srk" type="number" step=".1"></div>
+<div><label>ডেইলি ড্রডাউন লিমিট %</label><input id="sdd" type="number" step=".5"></div><div><label>দিনে সর্বোচ্চ ট্রেড</label><input id="smx" type="number"></div>
+<div><label>TP2 (R গুণিতক)</label><input id="srr" type="number" step=".5"></div></div></div>
+<p class="note">বড় খবরের (CPI, FOMC) আগে-পরে ট্রেড নেবেন না। এটি ব্যক্তিগত বিশ্লেষণ টুল, আর্থিক পরামর্শ নয়। VWAP প্রতিদিন UTC ০০:০০ থেকে হিসাব হয়। ব্যাকটেস্টে ফি ও স্লিপেজ ধরা হয়নি, ফলাফল ভবিষ্যতের গ্যারান্টি দেয় না। ডেটা: Binance পাবলিক API (শুধু বন্ধ হওয়া ক্যান্ডেল)।</p>
+<script>
+const $=s=>document.querySelector(s);
+const ld=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},sv=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+let S=Object.assign({cap:1000,rk:.5,dd:4,mx:3,rr:2},ld('sl_set',{})),J=ld('sl_jr',[]),CUR=null;
+const H=['https://api.binance.com','https://data-api.binance.vision','https://api1.binance.com'];
+async function api(p){for(const h of H){try{const r=await fetch(h+p);if(r.ok)return r.json()}catch(e){}}throw 0}
+const kl=async(tf,n)=>(await api(`/api/v3/klines?symbol=BTCUSDT&interval=${tf}&limit=${n}`)).slice(0,-1).map(k=>({t:k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],v:+k[5]}));
+const f$=v=>v.toLocaleString('en-US',{maximumFractionDigits:0}),cls=b=>b>0?'up':b<0?'dn':'mu';
+/* indicators */
+const ema=(a,p)=>{const k=2/(p+1);let e=a[0];return a.map((v,i)=>e=i?v*k+e*(1-k):v)};
+const atr=(d,p=14)=>{let a=0;return d.map((x,i)=>{const t=i?Math.max(x.h-x.l,Math.abs(x.h-d[i-1].c),Math.abs(x.l-d[i-1].c)):x.h-x.l;return a=i<p?(a*i+t)/(i+1):(a*(p-1)+t)/p})};
+const vw=d=>{let pv=0,v=0,dy=-1;return d.map(x=>{const q=Math.floor(x.t/864e5);if(q!=dy){dy=q;pv=v=0}pv+=(x.h+x.l+x.c)/3*x.v;v+=x.v;return pv/v})};
+function prep(E,F){const A=atr(E),E20=ema(E.map(x=>x.c),20),VW=vw(E),e50=ema(F.map(x=>x.c),50),B=[];let p=-1;
+E.forEach(x=>{while(p+1<F.length&&F[p+1].t+36e5<=x.t+9e5)p++;B.push(p>=49?e50[p]:null)});return{A,E20,VW,B}}
+/* সিগনাল: ১H EMA50 + VWAP বায়াস, ১৫m পুলব্যাক + রিজেকশন */
+function sig(E,x,i){if(i<30||x.B[i]==null)return null;
+const k=E[i],p=E[i-1],c=k.c,e50=x.B[i],vw=x.VW[i],e20=x.E20[i],A=x.A[i],d=c>e50&&c>vw?1:c<e50&&c<vw?-1:0;if(!d)return null;
+const hi=Math.max(e20,vw),lo=Math.min(e20,vw),rg=k.h-k.l||1e-9;let ty;
+if(d>0){if(!(k.l<=hi&&c>hi))return null;
+if(c>=k.o&&Math.min(k.o,c)-k.l>=.5*rg)ty='পিন বার';else if(c>k.o&&p.c<p.o&&c>=p.o&&k.o<=p.c)ty='বুলিশ এনগালফিং';else return null}
+else{if(!(k.h>=lo&&c<lo))return null;
+if(c<=k.o&&k.h-Math.max(k.o,c)>=.5*rg)ty='পিন বার';else if(c<k.o&&p.c>p.o&&c<=p.o&&k.o>=p.c)ty='বেয়ারিশ এনগালফিং';else return null}
+const s6=E.slice(i-5,i+1),sw=d>0?Math.min(...s6.map(y=>y.l))-.1*A:Math.max(...s6.map(y=>y.h))+.1*A;
+let r=Math.abs(c-sw);if(r>2.5*A)return null;if(r<.6*A)r=.6*A;
+const pr=E.slice(i-20,i),sp=d>0?k.l<Math.min(...pr.map(y=>y.l)):k.h>Math.max(...pr.map(y=>y.h));
+return{d,e:c,sl:c-d*r,t1:c+d*r,t2:c+d*r*S.rr,r,ty,sp,t:k.t,i}}
+/* ট্রেড ম্যানেজমেন্ট: TP1-এ অর্ধেক বন্ধ + SL এন্ট্রিতে, বাকিটা TP2-তে। একই ক্যান্ডেলে SL ও TP হলে SL ধরা হয় */
+function play(E,s,from){let be=0;const L=s.d>0,rr=Math.abs(s.t2-s.e)/Math.abs(s.e-s.sl);
+for(let j=from;j<E.length;j++){const c=E[j],sl=be?s.e:s.sl;
+if(L?c.l<=sl:c.h>=sl)return{r:be?.5:-1,j};
+if(!be&&(L?c.h>=s.t1:c.l<=s.t1)){be=1;continue}
+if(be&&(L?c.h>=s.t2:c.l<=s.t2))return{r:.5+.5*rr,j}}return null}
+function backtest(E,SG){const T=[],cnt={},ls={};let i=40;
+while(i<E.length-1){const s=SG[i];if(!s){i++;continue}const dy=Math.floor(E[i].t/864e5);
+if((cnt[dy]||0)>=S.mx||(ls[dy]||0)>=2){i++;continue}
+const q=play(E,s,i+1);if(!q)break;cnt[dy]=(cnt[dy]||0)+1;
+if(q.r<0){const ed=Math.floor(E[q.j].t/864e5);ls[ed]=(ls[ed]||0)+1}
+T.push({r:q.r,sp:s.sp,d:s.d});i=q.j+1}return T}
+const st=T=>{const w=T.filter(y=>y.r>0),g=w.reduce((a,y)=>a+y.r,0),b=-T.filter(y=>y.r<0).reduce((a,y)=>a+y.r,0);let c=0,pk=0,dd=0,ml=0,cl=0;
+T.forEach(y=>{c+=y.r;pk=Math.max(pk,c);dd=Math.max(dd,pk-c);cl=y.r<0?cl+1:0;ml=Math.max(ml,cl)});
+return{n:T.length,wr:T.length?w.length/T.length*100:0,pf:b?g/b:(g?99:0),tot:c,dd,ml}};
+/* জার্নাল */
+function resolve(E){let ch=0;J.forEach(x=>{if(x.r!=null)return;const j=E.findIndex(c=>c.t>x.t),q=j<0?null:play(E,x,j);if(q){x.r=q.r;ch=1}});if(ch)sv('sl_jr',J)}
+function today(){const td=new Date().toDateString(),a=J.filter(x=>new Date(x.lt).toDateString()==td);
+return{n:a.length,sl:a.filter(x=>x.r<0).length,pl:a.filter(x=>x.r!=null).reduce((z,x)=>z+x.r*x.rk,0)}}
+function logTrade(){const s=CUR.s;if(!s||J.some(x=>x.t==s.t))return;
+J.unshift({t:s.t,lt:Date.now(),d:s.d,e:s.e,sl:s.sl,t1:s.t1,t2:s.t2,sp:s.sp,rk:S.rk,r:null});sv('sl_jr',J);draw()}
+function clearJ(){if(confirm('পুরো জার্নাল মুছবেন?')){J=[];sv('sl_jr',J);draw()}}
+function draw(){const{E,x,SG,T,s}=CUR;resolve(E);const n=E.length-1,c=E[n].c,e50=x.B[n],vw=x.VW[n],d=c>e50&&c>vw?1:c<e50&&c<vw?-1:0,
+td=today(),lock=td.n>=S.mx||td.sl>=2||-td.pl>=S.dd*.75,q=s?S.cap*S.rk/100/s.r:0,tm=t=>new Date(t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});let h='';
+if(lock)h+=`<div class="card dn" style="margin-top:14px"><b>আজকের মতো ট্রেড বন্ধ।</b> ${td.sl>=2?'আজ দুটো SL হয়েছে।':td.n>=S.mx?'আজকের ট্রেড সীমা শেষ।':'ডেইলি ড্রডাউন সীমার কাছে পৌঁছেছেন।'} কাল নতুন করে শুরু করুন।</div>`;
+h+=`<div class="row" style="margin-top:12px"><div class="chip"><small>বায়াস</small><b class="${cls(d)}">${d>0?'শুধু লং':d<0?'শুধু শর্ট':'ট্রেড নেই'}</b></div>
+<div class="chip"><small>১H EMA50</small><b class="${c>e50?'up':'dn'}">${f$(e50)}</b></div>
+<div class="chip"><small>ডেইলি VWAP</small><b class="${c>vw?'up':'dn'}">${f$(vw)}</b></div>
+<div class="chip"><small>আজ</small><b>${td.n}/${S.mx} ট্রেড, ${td.sl} SL</b></div></div>`;
+if(s)h+=`<div class="card"><div class="big ${cls(s.d)}">${s.d>0?'▲ LONG':'▼ SHORT'}</div>
+<div class="mu" style="font-size:13px">${s.ty}, ক্যান্ডেল ক্লোজ ${tm(s.t+9e5)}${s.sp?' <span class="gd">· লিকুইডিটি সুইপ ✓</span>':''}</div>
+<div class="lv"><div><small>এন্ট্রি</small><b>${f$(s.e)}</b></div><div><small>স্টপ লস</small><b class="dn">${f$(s.sl)}</b></div>
+<div><small>TP1 (১:১) অর্ধেক বন্ধ, SL এন্ট্রিতে</small><b class="up">${f$(s.t1)}</b></div><div><small>TP2 (১:${S.rr}) বাকিটা</small><b class="up">${f$(s.t2)}</b></div>
+<div><small>ঝুঁকি দূরত্ব</small><b>${f$(s.r)} (${(s.r/s.e*100).toFixed(2)}%)</b></div><div><small>সাইজ (${S.rk}% ঝুঁকি)</small><b>${q.toFixed(4)} BTC</b></div></div>
+<div class="mu" style="font-size:12px;margin-top:8px">নোশনাল ≈ $${f$(q*s.e)}, লিভারেজ ≈ ${(q*s.e/S.cap).toFixed(1)}x</div>
+<canvas id="cv"></canvas><div class="mu" style="font-size:11px;margin-top:6px"><span class="gd">━ EMA20</span> &nbsp; <span style="color:#6ea8ff">━ VWAP</span></div>
+${lock?'':'<button class="sm" onclick="logTrade()">📒 এই ট্রেড জার্নালে রাখুন</button>'}</div>`;
+else h+=`<div class="card"><b>এখন কোনো সেটআপ নেই</b><div class="mu" style="font-size:13px;margin-top:6px">${d?`শুধু ${d>0?'লং':'শর্ট'} খুঁজুন। ১৫m-এ দাম EMA20/VWAP-এ ফিরে এসে রিজেকশন ক্যান্ডেল ক্লোজ করলে এন্ট্রি। এখন কিছু না করাই ঠিক।`:'দাম ১H EMA50 ও VWAP-এর একই পাশে নেই, তাই বায়াস পরিষ্কার নয়। অপেক্ষা করুন।'}</div>
+<canvas id="cv"></canvas><div class="mu" style="font-size:11px;margin-top:6px"><span class="gd">━ EMA20</span> &nbsp; <span style="color:#6ea8ff">━ VWAP</span> &nbsp; ▲▼ পুরোনো সিগনাল</div></div>`;
+const A0=st(T),r2=v=>v.toFixed(2),tb=[['সব ট্রেড',A0],['সুইপসহ',st(T.filter(y=>y.sp))],['সুইপ ছাড়া',st(T.filter(y=>!y.sp))]];
+h+=`<div class="card"><h3>ব্যাকটেস্ট (শেষ ~${Math.round(E.length/96)} দিন, ১৫m)</h3>
+<table><tr><th></th><th>ট্রেড</th><th>জয়%</th><th>PF</th><th>মোট R</th></tr>${tb.map(([a,b])=>`<tr><td>${a}</td><td>${b.n}</td><td>${b.wr.toFixed(0)}</td><td>${r2(b.pf)}</td><td class="${b.tot>=0?'up':'dn'}">${r2(b.tot)}</td></tr>`).join('')}</table>
+<div class="mu" style="font-size:12px;margin-top:8px">সর্বোচ্চ ড্রডাউন ${r2(A0.dd)}R, টানা সর্বোচ্চ লস ${A0.ml}টি। ${A0.n<30?'নমুনা খুব কম, এর ওপর ভরসা করবেন না। ডেমোতে নিজের ৫০+ ট্রেডের ডেটা বানান।':'১০ দিনের ডেটা সব মার্কেট অবস্থা দেখায় না, তাই ডেমোতে যাচাই করুন।'}</div></div>`;
+const cl=J.filter(y=>y.r!=null),tot=cl.reduce((a,y)=>a+y.r,0),pl=cl.reduce((a,y)=>a+y.r*y.rk,0);
+h+=`<div class="card"><h3>জার্নাল</h3><div class="mu" style="font-size:12px">রাখা ট্রেড নিজে থেকে ফলাফল পায়। খোলা: ${J.length-cl.length}</div>
+<div class="row" style="margin-top:8px"><div class="chip"><small>ট্রেড</small><b>${cl.length}</b></div><div class="chip"><small>জয়%</small><b>${cl.length?Math.round(cl.filter(y=>y.r>0).length/cl.length*100):0}%</b></div>
+<div class="chip"><small>মোট R</small><b class="${tot>=0?'up':'dn'}">${r2(tot)}</b></div><div class="chip"><small>অ্যাকাউন্ট</small><b class="${pl>=0?'up':'dn'}">${pl>=0?'+':''}${r2(pl)}%</b></div></div>
+${J.slice(0,6).map(y=>`<div class="mu" style="font-size:12px;margin-top:6px">${new Date(y.t).toLocaleString([],{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})}, ${y.d>0?'লং':'শর্ট'}, ${y.r==null?'খোলা':y.r<0?'SL (-1R)':y.r<.6?'TP1 তারপর BE (+0.5R)':'TP2 (+'+r2(y.r)+'R)'}</div>`).join('')}
+${J.length?'<button class="sm" onclick="clearJ()">জার্নাল মুছুন</button>':''}</div>`;
+$('#out').innerHTML=h;chart(E,x,s,SG)}
+function chart(E,x,s,SG){const cv=$('#cv'),dp=devicePixelRatio||1,W=cv.clientWidth,Hh=cv.clientHeight;cv.width=W*dp;cv.height=Hh*dp;const g=cv.getContext('2d');g.scale(dp,dp);
+const N=80,a=E.length-N,d=E.slice(a),L=s?[s.e,s.sl,s.t2]:[],hi=Math.max(...d.map(y=>y.h),...L),lo=Math.min(...d.map(y=>y.l),...L),p=(hi-lo)*.06,y=v=>(hi+p-v)/(hi-lo+2*p)*Hh,w=(W-58)/N;
+d.forEach((c,i)=>{const px=i*w+w/2;g.strokeStyle=g.fillStyle=c.c>=c.o?'#2fd1a4':'#ff6b7d';g.beginPath();g.moveTo(px,y(c.h));g.lineTo(px,y(c.l));g.stroke();g.fillRect(px-w*.35,Math.min(y(c.o),y(c.c)),w*.7,Math.max(1,Math.abs(y(c.o)-y(c.c))))});
+[[x.E20,'#e9b949'],[x.VW,'#6ea8ff']].forEach(([r,col])=>{g.strokeStyle=col;g.lineWidth=1.5;g.beginPath();d.forEach((_,i)=>{const px=i*w+w/2,py=y(r[a+i]);i?g.lineTo(px,py):g.moveTo(px,py)});g.stroke()});g.lineWidth=1;
+g.font='11px system-ui';SG.forEach((z,i)=>{if(!z||i<a)return;const px=(i-a)*w+w/2;g.fillStyle=z.d>0?'#2fd1a4':'#ff6b7d';g.fillText(z.d>0?'▲':'▼',px-5,z.d>0?y(E[i].l)+13:y(E[i].h)-5)});
+if(s)[['Entry',s.e,'#e9eefb'],['SL',s.sl,'#ff6b7d'],['TP1',s.t1,'#2fd1a4'],['TP2',s.t2,'#2fd1a4']].forEach(([n,v,c])=>{g.strokeStyle=g.fillStyle=c;g.setLineDash([5,4]);g.beginPath();g.moveTo(0,y(v));g.lineTo(W-56,y(v));g.stroke();g.setLineDash([]);g.font='10px system-ui';g.fillText(n+' '+f$(v),W-56,y(v)+3)})}
+async function run(force){const b=$('#go');if(force){b.disabled=1;b.textContent='বিশ্লেষণ চলছে…'}
+try{const[E,F]=await Promise.all([kl('15m',1000),kl('1h',400)]);if(!force&&CUR&&CUR.E.at(-1).t==E.at(-1).t)return;
+const x=prep(E,F),SG=E.map((_,i)=>i>=40?sig(E,x,i):null);CUR={E,x,SG,T:backtest(E,SG),s:SG[E.length-1]};draw()}
+catch(e){if(force)$('#out').innerHTML='<div class="card dn" style="margin-top:14px">ডেটা আনা যায়নি। ইন্টারনেট চেক করুন, দরকার হলে VPN ব্যবহার করুন।</div>'}
+b.disabled=0;b.textContent='🔍 সেটআপ খুঁজুন'}
+async function price(){try{const r=await api('/api/v3/ticker/price?symbol=BTCUSDT');$('#px').textContent='$'+f$(+r.price)}catch(e){}}
+[['scap','cap'],['srk','rk'],['sdd','dd'],['smx','mx'],['srr','rr']].forEach(([id,k])=>{const e=$('#'+id);e.value=S[k];e.onchange=()=>{S[k]=+e.value||S[k];sv('sl_set',S);run(1)}});
+$('#go').onclick=()=>run(1);price();setInterval(price,10000);setInterval(()=>{if(!document.hidden)run(0)},90000);run(1);
+</script></body></html>
